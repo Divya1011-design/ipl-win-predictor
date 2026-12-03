@@ -1,6 +1,6 @@
 # 🏏 IPL Live Win Probability Predictor
 
-🔗 **Live demo:** https://YOUR-APP-NAME.streamlit.app
+🔗 **Live demo:** https://ipl-win-predictor-hy35ev8igz2zkfrs37fhsy.streamlit.app/
 
 A Streamlit app that predicts, ball by ball, the probability that the **chasing team wins** an IPL match. It uses a calibrated Random Forest trained on 623 IPL chases.
 
