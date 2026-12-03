@@ -22,6 +22,11 @@ def load_metrics():
     return {}
 
 
+if not os.path.exists("pipe.pkl"):
+    st.error("pipe.pkl not found. Run the notebook, download pipe.pkl and metrics.json, "
+             "and place them next to app.py.")
+    st.stop()
+
 pipe = load_model()
 metrics = load_metrics()
 
@@ -38,6 +43,34 @@ COLORS = {
     "Kings XI Punjab": "#F0443C", "Chennai Super Kings": "#FDB913",
     "Rajasthan Royals": "#EA1A85", "Delhi Capitals": "#3B82F6",
 }
+
+
+def _rgb(hex_color):
+    h = hex_color.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _rgba(hex_color, alpha):
+    r, g, b = _rgb(hex_color)
+    return f"rgba({r},{g},{b},{alpha})"
+
+
+def _dist(c1, c2):
+    return sum((a - b) ** 2 for a, b in zip(_rgb(c1), _rgb(c2))) ** 0.5
+
+
+def pick_colors(bat, bowl):
+    """Team colours, but if the two teams look alike (e.g. orange vs red) give the
+    bowling side a clearly different colour so the chart lines are easy to tell apart."""
+    bat_c = COLORS.get(bat, "#2575fc")
+    bowl_c = COLORS.get(bowl, "#f0443c")
+    if _dist(bat_c, bowl_c) < 110:
+        for alt in ("#22D3EE", "#A3E635", "#F472B6"):
+            if _dist(bat_c, alt) >= 110:
+                bowl_c = alt
+                break
+    return bat_c, bowl_c
+
 
 # ---------- Styling ----------
 st.markdown(
@@ -115,7 +148,7 @@ def worm(history, bat, bowl, bat_c, bowl_c):
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=h["balls"], y=h["win"] * 100, name=bat, mode="lines",
                              line=dict(color=bat_c, width=4), fill="tozeroy",
-                             fillcolor="rgba(37,117,252,0.12)"))
+                             fillcolor=_rgba(bat_c, 0.15)))
     fig.add_trace(go.Scatter(x=h["balls"], y=(1 - h["win"]) * 100, name=bowl, mode="lines",
                              line=dict(color=bowl_c, width=4)))
     wk = h[h["wicket"]]
@@ -138,7 +171,10 @@ with st.sidebar:
     st.header("⚙️ Match setup")
     batting = st.selectbox("Batting team (chasing)", TEAMS, index=0)
     bowling = st.selectbox("Bowling team", [t for t in TEAMS if t != batting], index=1)
-    city = st.selectbox("Host city", CITIES)
+    city = st.selectbox(
+        "Host city", CITIES,
+        format_func=lambda c: "Other (overseas / unlisted venue)" if c == "Other" else c,
+    )
     target = st.number_input("Target", min_value=2, max_value=300, value=180, step=1)
 
     setup_key = (batting, bowling, city, int(target))
@@ -150,13 +186,16 @@ with st.sidebar:
         p0 = predict(batting, bowling, city, target, 0, 0, 0)
         st.session_state.history = [{"balls": 0, "win": p0, "wicket": False}]
         st.session_state.log = []
+        st.session_state.snaps = []
 
-    if st.button("🔄 Reset match"):
+    if st.button("🔄 Reset match", use_container_width=True):
         st.session_state.setup_key = None
         st.rerun()
 
-bat_c = COLORS.get(batting, "#2575fc")
-bowl_c = COLORS.get(bowling, "#f0443c")
+bat_c, bowl_c = pick_colors(batting, bowling)
+
+if "snaps" not in st.session_state:  # safety for sessions opened before Undo existed
+    st.session_state.snaps = []
 
 tab_live, tab_whatif, tab_insights = st.tabs(["🔴 Live ball-by-ball", "🎛️ What-if scenario", "📊 Model insights"])
 
@@ -164,9 +203,10 @@ tab_live, tab_whatif, tab_insights = st.tabs(["🔴 Live ball-by-ball", "🎛️
 with tab_live:
     s = st.session_state
 
-    def add_ball(runs=0, wicket=False, extra=0, legal=True):
+    def add_ball(runs=0, wicket=False, extra=0, legal=True, tag=None):
         if s.balls >= 120 or s.wkts >= 10 or s.score >= target:
             return
+        s.snaps.append((s.score, s.wkts, s.balls))  # remember the state so Undo can restore it
         s.score += runs + extra
         if wicket:
             s.wkts += 1
@@ -174,23 +214,29 @@ with tab_live:
             s.balls += 1
         p = predict(batting, bowling, city, target, s.score, s.wkts, s.balls)
         s.history.append({"balls": s.balls, "win": p, "wicket": wicket})
-        label = "W" if wicket else (f"{runs}" if legal else f"{'Wd' if runs == 0 else 'NB'}+{extra}")
-        s.log.append(label)
+        s.log.append(tag or ("W" if wicket else str(runs)))
+
+    def undo_ball():
+        if not s.snaps:
+            return
+        s.score, s.wkts, s.balls = s.snaps.pop()
+        s.history.pop()
+        s.log.pop()
 
     st.markdown("##### Tap what happened on the last ball 👇")
     r1 = st.columns(7)
     for col, r in zip(r1, [0, 1, 2, 3, 4, 6]):
-        if col.button(("•" if r == 0 else str(r)), key=f"run{r}"):
+        if col.button(("•" if r == 0 else str(r)), key=f"run{r}", use_container_width=True):
             add_ball(runs=r)
-    if r1[6].button("❌ W", key="wkt"):
+    if r1[6].button("❌ W", key="wkt", use_container_width=True):
         add_ball(wicket=True)
     r2 = st.columns(3)
-    if r2[0].button("Wide (+1)", key="wd"):
-        add_ball(extra=1, legal=False)
-    if r2[1].button("No-ball (+1)", key="nb"):
-        add_ball(extra=1, legal=False)
-    if r2[2].button("↩️ Undo last ball", key="undo") and len(s.history) > 1 and s.log:
-        st.info("Tip: use Reset match to restart – undo is intentionally simple.")
+    if r2[0].button("Wide (+1)", key="wd", use_container_width=True):
+        add_ball(extra=1, legal=False, tag="Wd")
+    if r2[1].button("No-ball (+1)", key="nb", use_container_width=True):
+        add_ball(extra=1, legal=False, tag="NB")
+    if r2[2].button("↩️ Undo last ball", key="undo", use_container_width=True):
+        undo_ball()
 
     p_win = s.history[-1]["win"]
     runs_left = max(target - s.score, 0)
@@ -211,11 +257,11 @@ with tab_live:
         st.error(f"🏆 {bowling} defended the target!")
 
     g1, g2 = st.columns(2)
-    g1.plotly_chart(gauge(p_win, batting, bat_c), use_container_width=True)
-    g2.plotly_chart(gauge(1 - p_win, bowling, bowl_c), use_container_width=True)
+    g1.plotly_chart(gauge(p_win, batting, bat_c), use_container_width=True, key="live_g1")
+    g2.plotly_chart(gauge(1 - p_win, bowling, bowl_c), use_container_width=True, key="live_g2")
 
     st.markdown("#### 📈 Win-probability worm")
-    st.plotly_chart(worm(s.history, batting, bowling, bat_c, bowl_c), use_container_width=True)
+    st.plotly_chart(worm(s.history, batting, bowling, bat_c, bowl_c), use_container_width=True, key="live_worm")
 
     if s.log:
         st.caption("Ball log: " + " · ".join(s.log[-24:]))
@@ -234,8 +280,8 @@ with tab_whatif:
     pw = predict(batting, bowling, city, target, w_score, w_wkts, w_balls)
 
     a, b = st.columns([1, 1])
-    a.plotly_chart(gauge(pw, batting, bat_c), use_container_width=True)
-    b.plotly_chart(gauge(1 - pw, bowling, bowl_c), use_container_width=True)
+    a.plotly_chart(gauge(pw, batting, bat_c), use_container_width=True, key="whatif_g1")
+    b.plotly_chart(gauge(1 - pw, bowling, bowl_c), use_container_width=True, key="whatif_g2")
 
     st.markdown("#### 🔬 Sensitivity: how does the win chance change with wickets in hand?")
     xs = list(range(0, 10))
@@ -244,7 +290,7 @@ with tab_whatif:
     fig.update_layout(height=300, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       xaxis_title="Wickets fallen", yaxis_title=f"{batting} win %",
                       font={"color": "white"}, margin=dict(t=10))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, key="whatif_wkts")
 
 # ---------- TAB 3: insights ----------
 with tab_insights:
@@ -262,4 +308,23 @@ with tab_insights:
             fig = go.Figure(go.Bar(x=imp.values, y=imp.index, orientation="h", marker_color="#2575fc"))
             fig.update_layout(height=360, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                               font={"color": "white"}, margin=dict(t=10))
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, use_container_width=True, key="insights_imp")
+
+        cal = metrics.get("calibration")
+        if cal:
+            st.markdown("#### 🎯 Calibration: when the model says 70%, does the team win 70% of the time?")
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect",
+                                     line=dict(dash="dash", color="#888")))
+            fig.add_trace(go.Scatter(x=cal["pred"], y=cal["true"], mode="lines+markers",
+                                     name="Model", line=dict(color="#2FA84F", width=3)))
+            fig.update_layout(height=360, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                              xaxis_title="Predicted win probability",
+                              yaxis_title="Observed win fraction",
+                              font={"color": "white"}, margin=dict(t=10))
+            st.plotly_chart(fig, use_container_width=True, key="insights_cal")
+
+        cv = metrics.get("cv")
+        if cv:
+            st.caption(f"5-fold grouped CV: accuracy {cv['accuracy']}, ROC-AUC {cv['roc_auc']}, "
+                       f"log-loss {cv['log_loss']}")

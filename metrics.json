@@ -1,0 +1,81 @@
+{
+  "best_model": "RandomForest + isotonic calibration",
+  "results": {
+    "RandomForest + isotonic calibration": {
+      "accuracy": 0.773,
+      "roc_auc": 0.8693,
+      "log_loss": 0.45,
+      "brier": 0.1481
+    }
+  },
+  "importance": {
+    "rrr": 0.2854049577887505,
+    "total_runs_x": 0.20314720828483077,
+    "city": 0.10252717386854993,
+    "wickets": 0.09152205328885867,
+    "bowling_team": 0.08744984104303452,
+    "batting_team": 0.08186169521944964,
+    "runs_left": 0.06331403497564701,
+    "crr": 0.057964573591572845,
+    "balls_left": 0.026808461939306177
+  },
+  "teams": [
+    "Sunrisers Hyderabad",
+    "Mumbai Indians",
+    "Royal Challengers Bangalore",
+    "Kolkata Knight Riders",
+    "Kings XI Punjab",
+    "Chennai Super Kings",
+    "Rajasthan Royals",
+    "Delhi Capitals"
+  ],
+  "cities": [
+    "Ahmedabad",
+    "Bangalore",
+    "Centurion",
+    "Chandigarh",
+    "Chennai",
+    "Delhi",
+    "Durban",
+    "Hyderabad",
+    "Jaipur",
+    "Kolkata",
+    "Mohali",
+    "Mumbai",
+    "Other",
+    "Pune"
+  ],
+  "n_rows": 71717,
+  "n_matches": 623,
+  "calibration": {
+    "pred": [
+      0.03377764165843437,
+      0.15502095074426053,
+      0.25239288097276247,
+      0.3514079195891782,
+      0.4533710469014154,
+      0.5382566865301246,
+      0.6433253858874659,
+      0.7591070917906271,
+      0.8513748031690594,
+      0.9436677915996392
+    ],
+    "true": [
+      0.051916545366327026,
+      0.16005665722379603,
+      0.1443661971830986,
+      0.2793354101765317,
+      0.38721264367816094,
+      0.5075229357798166,
+      0.6178107606679035,
+      0.8389630793401414,
+      0.9104294478527607,
+      0.981767955801105
+    ]
+  },
+  "cv": {
+    "accuracy": 0.7436,
+    "roc_auc": 0.8374,
+    "log_loss": 0.4999
+  }
+}
