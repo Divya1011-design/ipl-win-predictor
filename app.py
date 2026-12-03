@@ -77,7 +77,7 @@ st.markdown(
     """
 <style>
 .stApp {background: radial-gradient(circle at 20% 0%, #1b1f3a 0%, #0b0d1a 55%);}
-.block-container {padding-top: 1.5rem; max-width: 1250px;}
+.block-container {padding-top: 4.5rem; max-width: 1250px;}
 h1, h2, h3, h4, p, label, span {color: #e8eaf6;}
 .hero {padding: 18px 26px; border-radius: 18px; margin-bottom: 14px;
        background: linear-gradient(120deg, #6a11cb 0%, #2575fc 100%);}
